@@ -1,0 +1,115 @@
+{
+  "name": "AI Video Orchestrator - Telegram/Webhook to Distribution",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "ai-video-command",
+        "httpMethod": "POST",
+        "responseMode": "responseNode"
+      },
+      "id": "webhook-command",
+      "name": "Webhook: Seed Topic",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.VIDEO_ORCHESTRATOR_URL || 'http://host.docker.internal:8000'}}/videos",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"topic\": $json.topic || $json.message || $json.text,\n  \"audience\": $json.audience || 'general consumers',\n  \"tone\": $json.tone || 'energetic',\n  \"duration_seconds\": $json.duration_seconds || 30,\n  \"platform\": $json.platform || 'youtube_shorts',\n  \"include_static_broll\": !!$json.include_static_broll\n}"
+      },
+      "id": "call-orchestrator",
+      "name": "Run Python Orchestrator",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [260, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.qa_report.passed}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "qa-gate",
+      "name": "QA Gate",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [520, 0]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json}}"
+      },
+      "id": "success-response",
+      "name": "Return Export Links",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [780, -80]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { status: 'failed_qa', issues: $json.qa_report.issues, job_id: $json.id } }}"
+      },
+      "id": "qa-failure-response",
+      "name": "Return QA Failure",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [780, 120]
+    }
+  ],
+  "connections": {
+    "Webhook: Seed Topic": {
+      "main": [
+        [
+          {
+            "node": "Run Python Orchestrator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Python Orchestrator": {
+      "main": [
+        [
+          {
+            "node": "QA Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "QA Gate": {
+      "main": [
+        [
+          {
+            "node": "Return Export Links",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return QA Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
